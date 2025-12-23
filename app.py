@@ -1,101 +1,135 @@
 import streamlit as st
 import pandas as pd
 
-# Sayfa ayarı
+# ---------------- CONFIG ----------------
 st.set_page_config(
-    page_title="Roblox Gelir Hesaplayıcı",
+    page_title="Roblox Gelir Dashboard",
     layout="wide"
 )
 
-# --- Sabitler (gerçeğe en yakın) ---
-DEVEX_RATE = 350 / 100000  # 1 Robux = 0.0035 USD
+DEVEX_RATE = 350 / 100000
 ROBLOX_CUT = 0.30
 USD_TO_TRY = 40.97
 
-# Başlık
+# ---------------- HEADER ----------------
 st.markdown(
-    "<h1 style='text-align:center; color:#ff4757;'>🎮 Roblox Aktif Oyuncu Gelir Hesaplayıcı</h1>",
+    "<h1 style='text-align:center; color:#ff4757;'>🎮 Roblox Gelir Simülasyonu (Pro)</h1>",
     unsafe_allow_html=True
 )
-st.caption("Bu araç Roblox oyunları için yaklaşık ve gerçekçi gelir tahmini yapar.")
+st.caption("Aktif oyuncu, retention ve monetizasyon bazlı GERÇEKÇİ gelir tahmini")
 st.markdown("---")
 
-# --- Girdi Alanları ---
+# ---------------- PRESETS ----------------
+st.subheader("⚡ Oyun Presetleri")
+
+p1, p2, p3 = st.columns(3)
+
+if p1.button("💩 Poop Arena"):
+    st.session_state.update({
+        "ccu": 200, "session": 8, "pay": 0.015,
+        "spend": 80, "multi": 1.0, "d1": 35, "d7": 10
+    })
+
+if p2.button("🏗 Simulator"):
+    st.session_state.update({
+        "ccu": 500, "session": 18, "pay": 0.03,
+        "spend": 180, "multi": 1.4, "d1": 45, "d7": 20
+    })
+
+if p3.button("⚔ PvP Arena"):
+    st.session_state.update({
+        "ccu": 350, "session": 12, "pay": 0.025,
+        "spend": 150, "multi": 1.2, "d1": 40, "d7": 15
+    })
+
+st.markdown("---")
+
+# ---------------- INPUTS ----------------
 col1, col2, col3 = st.columns(3)
 
-with col1:
-    avg_ccu = st.number_input(
-        "Ortalama Aktif Oyuncu (CCU)",
-        min_value=0,
-        value=250
-    )
+avg_ccu = col1.number_input(
+    "👥 Ortalama CCU",
+    value=st.session_state.get("ccu", 250)
+)
 
-with col2:
-    avg_session = st.number_input(
-        "Ortalama Oyun Süresi (dakika)",
-        min_value=1,
-        value=10
-    )
+avg_session = col2.number_input(
+    "⏱ Ortalama Oyun Süresi (dk)",
+    value=st.session_state.get("session", 10)
+)
 
-with col3:
-    days = st.number_input(
-        "Hesaplanacak Gün",
-        min_value=1,
-        value=30
-    )
+days = col3.number_input("📅 Gün", value=30)
 
-st.subheader("💰 Monetizasyon Ayarları")
+st.subheader("💰 Monetizasyon")
 
 col4, col5, col6 = st.columns(3)
 
-with col4:
-    paying_rate = st.slider(
-        "Ödeme Yapan Oyuncu Oranı (%)",
-        0.5, 5.0, 2.0
-    ) / 100
+paying_rate = col4.slider(
+    "Ödeme Oranı (%)",
+    0.5, 5.0,
+    st.session_state.get("pay", 2.0)
+) / 100
 
-with col5:
-    avg_spend = st.number_input(
-        "Ödeme Yapan Oyuncu Başına Harcama (Robux)",
-        min_value=10,
-        value=120
-    )
+avg_spend = col5.number_input(
+    "Ödeyen Başına Robux",
+    value=st.session_state.get("spend", 120)
+)
 
-with col6:
-    gamepass_multiplier = st.slider(
-        "Gamepass / Dev Product Etkisi",
-        0.5, 2.0, 1.0
-    )
+gamepass_multiplier = col6.slider(
+    "Gamepass Etkisi",
+    0.5, 2.0,
+    st.session_state.get("multi", 1.0)
+)
+
+st.subheader("🔁 Retention")
+
+col7, col8 = st.columns(2)
+
+d1 = col7.slider("D1 Retention (%)", 10, 70, st.session_state.get("d1", 40))
+d7 = col8.slider("D7 Retention (%)", 5, 40, st.session_state.get("d7", 15))
 
 st.markdown("---")
 
-# --- Hesaplama ---
-if st.button("📊 Roblox Gelirini Hesapla"):
+# ---------------- CALC ----------------
+if st.button("📊 HESAPLA"):
     daily_players = int(avg_ccu * (1440 / avg_session))
-    paying_players = int(daily_players * paying_rate)
+    retained_players = daily_players * (d1 / 100) * (d7 / 100)
+
+    paying_players = retained_players * paying_rate
 
     daily_robux = paying_players * avg_spend * gamepass_multiplier
     monthly_robux = daily_robux * days
-
     net_robux = monthly_robux * (1 - ROBLOX_CUT)
 
     usd_income = net_robux * DEVEX_RATE
     try_income = usd_income * USD_TO_TRY
 
+    # ---------------- METRICS ----------------
+    m1, m2, m3, m4 = st.columns(4)
+
+    m1.metric("👥 Günlük Oyuncu", f"{int(daily_players):,}".replace(",", "."))
+    m2.metric("💳 Ödeyen Oyuncu", f"{int(paying_players):,}".replace(",", "."))
+    m3.metric("🎮 Net Robux", f"{int(net_robux):,}".replace(",", "."))
+    m4.metric("💰 Aylık TL", f"₺{try_income:,.0f}")
+
+    st.markdown("---")
+
+    # ---------------- TABLE ----------------
     df = pd.DataFrame({
         "Metrik": [
             "Günlük Oyuncu",
-            "Ödeme Yapan Oyuncu",
-            "Aylık Brüt Robux",
-            "Net Robux (Kesinti Sonrası)",
+            "Retention Sonrası Oyuncu",
+            "Ödeyen Oyuncu",
+            "Brüt Robux",
+            "Net Robux",
             "USD Gelir",
             "TL Gelir"
         ],
         "Değer": [
-            f"{daily_players:,}".replace(",", "."),
-            f"{paying_players:,}".replace(",", "."),
-            f"{monthly_robux:,.0f}".replace(",", "."),
-            f"{net_robux:,.0f}".replace(",", "."),
+            daily_players,
+            int(retained_players),
+            int(paying_players),
+            int(monthly_robux),
+            int(net_robux),
             f"${usd_income:,.2f}",
             f"₺{try_income:,.2f}"
         ]
@@ -103,25 +137,30 @@ if st.button("📊 Roblox Gelirini Hesapla"):
 
     st.dataframe(df, use_container_width=True)
 
-    st.success(
-        f"🎯 Tahmini Aylık Kazanç: ₺{try_income:,.2f}  (~ ${usd_income:,.2f})"
-    )
+    # ---------------- CHARTS ----------------
+    st.subheader("📈 Gelir Dağılımı")
 
     chart_df = pd.DataFrame({
-        "Robux": [monthly_robux, net_robux]
-    }, index=["Brüt Robux", "Net Robux"])
+        "Robux": [
+            monthly_robux * ROBLOX_CUT,
+            net_robux
+        ]
+    }, index=["Roblox Kesintisi", "Sana Kalan"])
 
     st.bar_chart(chart_df)
 
+    # ---------------- CSV ----------------
     csv = df.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        "📥 CSV indir",
-        csv,
-        "roblox_geliri.csv",
-        "text/csv"
-    )
+    st.download_button("📥 CSV indir", csv, "roblox_full_gelir.csv")
+
+    # ---------------- INFO ----------------
+    st.info("""
+    🔎 **Gerçekçilik Notları**
+    - Ortalama ödeme oranı: %1.5 – %3
+    - Roblox kesintisi: %30
+    - DevEx: 100.000 Robux ≈ 350$
+    - Retention, gelirde EN KRİTİK faktördür
+    """)
 
 st.markdown("---")
-st.caption(
-    "Not: Bu hesaplama simülasyondur. Gerçek gelir oyun türü, retention ve fiyatlandırmaya göre değişir."
-)
+st.caption("Bu araç simülasyondur. Gerçek gelir oyun tasarımı ve pazarlamaya bağlıdır.")
